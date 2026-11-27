@@ -38,7 +38,7 @@
 namespace
 {
 
-const auto auditSale = [](Scheduler& scheduler, CCharEntity* PChar, uint32_t itemId, uint32_t quantity, uint32_t basePrice, int32_t appliedGil)
+const auto auditSale = [](Scheduler& scheduler, CCharEntity* PChar, uint32_t itemId, uint32_t quantity, uint32_t basePrice, int32_t appliedGil, uint64 serial)
 {
     if (settings::get<bool>("map.AUDIT_PLAYER_VENDOR"))
     {
@@ -57,6 +57,7 @@ const auto auditSale = [](Scheduler& scheduler, CCharEntity* PChar, uint32_t ite
         scheduler.postToWorkerThread(
             [itemId,
              quantity,
+             serial,
              seller     = PChar->id,
              sellerName = PChar->getName(),
              basePrice,
@@ -67,8 +68,8 @@ const auto auditSale = [](Scheduler& scheduler, CCharEntity* PChar, uint32_t ite
             {
                 const auto totalPrice = quantity * basePrice;
 
-                if (!db::preparedStmt("INSERT INTO audit_vendor(itemid, quantity, seller, seller_name, direction, npcid, npc_name, zoneid, baseprice, totalprice, applied_gil, date) "
-                                      "VALUES (?, ?, ?, ?, 'sell', ?, ?, ?, ?, ?, ?, UNIX_TIMESTAMP())",
+                if (!db::preparedStmt("INSERT INTO audit_vendor(itemid, quantity, seller, seller_name, direction, npcid, npc_name, zoneid, baseprice, totalprice, applied_gil, date, serial) "
+                                      "VALUES (?, ?, ?, ?, 'sell', ?, ?, ?, ?, ?, ?, UNIX_TIMESTAMP(), ?)",
                                       itemId,
                                       quantity,
                                       seller,
@@ -78,7 +79,8 @@ const auto auditSale = [](Scheduler& scheduler, CCharEntity* PChar, uint32_t ite
                                       zoneId,
                                       basePrice,
                                       totalPrice,
-                                      appliedGil))
+                                      appliedGil,
+                                      serial))
                 {
                     ShowErrorFmt("Failed to log vendor sale (item: {}, quantity: {}, seller: {}, totalprice: {})", itemId, quantity, seller, totalPrice);
                 }
@@ -141,6 +143,9 @@ void GP_CLI_COMMAND_SHOP_SELL_SET::process(MapSession* PSession, CCharEntity* PC
     // Track the gil the player had before the transaction
     const uint32 gilBefore = PChar->getStorage(xi::Container::Inventory)->GetItem(0)->getQuantity();
 
+    // the sold stack can be gone once it is taken
+    const auto serial = PItem->serial();
+
     if (!transaction->take(xi::Container::Inventory, slotId, quantity) || !transaction->earn(cost) || !transaction->commit())
     {
         ShowWarningFmt("GP_CLI_COMMAND_SHOP_SELL_SET: Player {} could not sell item ID {}", PChar->getName(), itemId);
@@ -150,7 +155,7 @@ void GP_CLI_COMMAND_SHOP_SELL_SET::process(MapSession* PSession, CCharEntity* PC
     const auto appliedGil = static_cast<int32>(PChar->getStorage(xi::Container::Inventory)->GetItem(0)->getQuantity()) - static_cast<int32>(gilBefore);
 
     // TODO: Don't pass around Scheduler& through PSession
-    auditSale(*PSession->scheduler, PChar, itemId, quantity, unitPrice, appliedGil);
+    auditSale(*PSession->scheduler, PChar, itemId, quantity, unitPrice, appliedGil, serial);
 
     ShowInfo("GP_CLI_COMMAND_SHOP_SELL_SET: Player '%s' sold %u of itemID %u (Total: %u gil) [to VENDOR] ", PChar->getName(), quantity, itemId, cost);
     PChar->pushPacket<GP_SERV_COMMAND_MESSAGE>(nullptr, itemId, quantity, MsgStd::Sell);

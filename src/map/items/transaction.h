@@ -27,6 +27,7 @@
 
 #include "data/enums/container.h"
 #include "items/item_id.h"
+#include "items/item_serial.h"
 
 #include <functional>
 #include <memory>
@@ -79,6 +80,9 @@ public:
 
     // free slots of the location this transaction keeps counted as used
     virtual auto heldSlots(xi::Container location) const -> uint8;
+
+    // recorded against stacks this transaction stores before they have a serial
+    virtual auto origin() const -> xi::items::ItemOrigin;
 
     [[nodiscard]] auto commit() -> bool;
     void               rollback();

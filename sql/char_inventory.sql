@@ -12,5 +12,7 @@ CREATE TABLE `char_inventory` (
   `bazaar` int(8) unsigned NOT NULL DEFAULT '0',
   `signature` varchar(20) NOT NULL DEFAULT '',
   `extra` blob(24) DEFAULT NULL,
-  PRIMARY KEY (`charid`,`location`,`slot`)
+  `serial` bigint(20) unsigned NOT NULL DEFAULT '0',
+  PRIMARY KEY (`charid`,`location`,`slot`),
+  KEY `serial` (`serial`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci AVG_ROW_LENGTH=28;

@@ -75,6 +75,11 @@ auto CLuaItem::getQuantity() -> uint32
     return m_readItem->getQuantity();
 }
 
+auto CLuaItem::getSerial() -> uint64
+{
+    return m_readItem->serial();
+}
+
 auto CLuaItem::getBasePrice() -> uint32
 {
     return m_readItem->getBasePrice();
@@ -471,6 +476,7 @@ void CLuaItem::Register()
     SOL_REGISTER("getFlag", CLuaItem::getFlag);
     SOL_REGISTER("getAHCat", CLuaItem::getAHCat);
     SOL_REGISTER("getQuantity", CLuaItem::getQuantity);
+    SOL_REGISTER("getSerial", CLuaItem::getSerial);
     SOL_REGISTER("getLocationID", CLuaItem::getLocationID);
     SOL_REGISTER("getBasePrice", CLuaItem::getBasePrice);
     SOL_REGISTER("getSlotID", CLuaItem::getSlotID);

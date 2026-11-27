@@ -29,6 +29,7 @@
 #include "conquest_system.h"
 #include "http_server.h"
 #include "ipc_server.h"
+#include "item_serial_scan.h"
 #include "party_system.h"
 #include "time_server.h"
 
@@ -54,6 +55,12 @@ WorldEngine::WorldEngine(Scheduler& scheduler, ZMQService& zmqService, EnableHTT
         [this]()
         {
             ipcServer_->handleIncomingMessages();
+        });
+
+    scheduler_.postToWorkerThread(
+        []()
+        {
+            itemserials::ScanForCollisions();
         });
 }
 

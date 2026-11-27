@@ -1013,7 +1013,8 @@ void LoadInventory(CCharEntity* PChar)
                                  "quantity, "
                                  "bazaar, "
                                  "signature, "
-                                 "extra "
+                                 "extra, "
+                                 "serial "
                                  "FROM char_inventory "
                                  "WHERE charid = ? "
                                  "ORDER BY FIELD(location,0,1,9,2,3,4,5,6,7,8,10,11,12)",
@@ -1029,6 +1030,7 @@ void LoadInventory(CCharEntity* PChar)
                 PItem->setSlotID(rset->get<uint8>("slot"));
                 PItem->setQuantity(rset->get<uint32>("quantity"));
                 PItem->setCharPrice(rset->get<uint32>("bazaar"));
+                PItem->setSerial(rset->get<uint64>("serial"));
 
                 db::extractFromBlob(rset, "extra", PItem->m_extra);
 

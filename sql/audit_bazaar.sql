@@ -19,7 +19,9 @@ CREATE TABLE IF NOT EXISTS `audit_bazaar` (
   `purchaser_name` varchar(15) DEFAULT NULL,
   `price` int(10) unsigned NOT NULL DEFAULT '0',
   `date` int(10) unsigned NOT NULL DEFAULT '0',
+  `serial` bigint(20) unsigned NOT NULL DEFAULT '0',
   PRIMARY KEY (`id`),
+  KEY `serial` (`serial`),
   KEY `itemid` (`itemid`),
   KEY `charid` (`seller`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8 AUTO_INCREMENT=1;

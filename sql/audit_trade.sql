@@ -18,7 +18,9 @@ CREATE TABLE IF NOT EXISTS `audit_trade` (
   `receiver` int(10) unsigned NOT NULL DEFAULT '0',
   `receiver_name` varchar(24) DEFAULT NULL,
   `date` int(10) unsigned NOT NULL DEFAULT '0',
+  `serial` bigint(20) unsigned NOT NULL DEFAULT '0',
   PRIMARY KEY (`id`),
+  KEY `serial` (`serial`),
   KEY `itemid` (`itemid`),
   KEY `charid` (`sender`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8 AUTO_INCREMENT=1;

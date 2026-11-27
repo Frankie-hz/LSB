@@ -94,6 +94,7 @@ private:
     {
         uint16 itemId{};
         uint32 qty{};
+        uint64 serial{};
     };
 
     // everything saved from the offer, for auditing once the trade is successful

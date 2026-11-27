@@ -74,6 +74,8 @@ public:
     // the inventory shows one less free slot until the result is delivered
     auto heldSlots(xi::Container location) const -> uint8 override;
 
+    auto origin() const -> xi::items::ItemOrigin override;
+
 protected:
     auto doCommit() -> bool override;
     void doRollback() override;

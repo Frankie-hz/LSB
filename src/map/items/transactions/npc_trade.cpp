@@ -36,7 +36,7 @@
 namespace
 {
 
-const auto auditTrade = [](CCharEntity* PChar, const uint32 npcId, const std::string& npcName, const uint16 itemId, const uint32 quantity)
+const auto auditTrade = [](CCharEntity* PChar, const uint32 npcId, const std::string& npcName, const uint16 itemId, const uint32 quantity, const uint64 serial)
 {
     // TODO: Don't pass around Scheduler& through PSession
     if (!settings::get<bool>("map.AUDIT_PLAYER_TRADES") || !PChar->PSession || !PChar->PSession->scheduler)
@@ -47,14 +47,15 @@ const auto auditTrade = [](CCharEntity* PChar, const uint32 npcId, const std::st
     PChar->PSession->scheduler->postToWorkerThread(
         [itemId,
          quantity,
+         serial,
          sender        = PChar->id,
          sender_name   = PChar->getName(),
          receiver      = npcId,
          receiver_name = npcName,
          date          = earth_time::timestamp()]()
         {
-            constexpr auto query = db::Query("INSERT INTO audit_trade(itemid, quantity, sender, sender_name, receiver, receiver_name, date) VALUES (?, ?, ?, ?, ?, ?, ?)");
-            if (!db::preparedStmt(query, itemId, quantity, sender, sender_name, receiver, receiver_name, date))
+            constexpr auto query = db::Query("INSERT INTO audit_trade(itemid, quantity, sender, sender_name, receiver, receiver_name, date, serial) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+            if (!db::preparedStmt(query, itemId, quantity, sender, sender_name, receiver, receiver_name, date, serial))
             {
                 ShowErrorFmt("Failed to log trade transaction (item: {}, quantity: {}, sender: {}, receiver: {}, date: {})", itemId, quantity, sender, receiver, date);
             }
@@ -210,7 +211,7 @@ auto NpcTradeTransaction::consumeConfirmed() -> bool
     // Log every item if it was successful AFTER the trade has been completed
     for (const auto& item : traded)
     {
-        auditTrade(this->player_, this->npcId_, this->npcName_, item.itemId, item.qty);
+        auditTrade(this->player_, this->npcId_, this->npcName_, item.itemId, item.qty, item.serial);
     }
 
     return true;
@@ -239,7 +240,7 @@ auto NpcTradeTransaction::consumeAll() -> bool
     // Log every item if it was successful AFTER the trade has been completed
     for (const auto& item : traded)
     {
-        auditTrade(this->player_, this->npcId_, this->npcName_, item.itemId, item.qty);
+        auditTrade(this->player_, this->npcId_, this->npcName_, item.itemId, item.qty, item.serial);
     }
 
     return true;
@@ -264,7 +265,7 @@ auto NpcTradeTransaction::tradedItems(const bool confirmedOnly) const -> std::ve
         const CItem* PStaged = slot.offered.resolve();
         if (qty > 0 && PStaged)
         {
-            traded.push_back({ .itemId = PStaged->getID(), .qty = qty });
+            traded.push_back({ .itemId = PStaged->getID(), .qty = qty, .serial = PStaged->serial() });
         }
     }
 

@@ -207,6 +207,7 @@ void CLinkshell::ChangeMemberRank(const std::string& MemberName, const uint8 req
                     }
                     auto* newShellItem = static_cast<CItemLinkshell*>(PNewItem.get());
                     newShellItem->setQuantity(1);
+                    newShellItem->setSerial(PItemLinkshell->serial());
                     std::memcpy(newShellItem->m_extra, PItemLinkshell->m_extra, 24);
                     newShellItem->SetLSType(newId == ITEMID::PEARLSACK ? LSTYPE_PEARLSACK : LSTYPE_LINKPEARL);
                     const auto LocationID = static_cast<xi::Container>(PItemLinkshell->getLocationID());

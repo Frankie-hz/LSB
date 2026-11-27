@@ -70,6 +70,7 @@ CItem::CItem(uint16 id)
 CItem::CItem(const CItem& other)
 : m_id(other.m_id)
 , m_uid(allocItemUid())
+, serial_(other.serial_)
 , m_subid(other.m_subid)
 , m_type(other.m_type)
 , m_subtype(other.m_subtype)
@@ -212,6 +213,16 @@ auto CItem::isSubType(ITEM_SUBTYPE subtype) const -> bool
 auto CItem::uid() const -> uint64
 {
     return m_uid;
+}
+
+auto CItem::serial() const -> uint64
+{
+    return serial_;
+}
+
+void CItem::setSerial(const uint64 serial)
+{
+    serial_ = serial;
 }
 
 /************************************************************************

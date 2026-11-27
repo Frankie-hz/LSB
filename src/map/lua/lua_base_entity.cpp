@@ -4598,7 +4598,7 @@ auto CLuaBaseEntity::addItem(sol::variadic_args va) const -> CItem*
                 }
             }
 
-            auto transaction = ItemClaimTransaction::start(PChar);
+            auto transaction = ItemClaimTransaction::start(PChar, xi::items::ItemOrigin::Script);
             if (!transaction)
             {
                 break;
@@ -4651,7 +4651,7 @@ auto CLuaBaseEntity::addItem(sol::variadic_args va) const -> CItem*
             PItem->setQuantity(quantity);
             quantity -= PItem->getStackSize();
 
-            auto transaction = ItemClaimTransaction::start(PChar);
+            auto transaction = ItemClaimTransaction::start(PChar, xi::items::ItemOrigin::Script);
             if (!transaction)
             {
                 break;
@@ -4852,7 +4852,7 @@ auto CLuaBaseEntity::addUsedItem(uint16 itemID) -> bool
             PUsable->setQuantity(1);
             PUsable->setLastUseTime(timer::now());
 
-            auto transaction = ItemClaimTransaction::start(PChar);
+            auto transaction = ItemClaimTransaction::start(PChar, xi::items::ItemOrigin::Script);
             if (transaction)
             {
                 SlotID = transaction->give(xi::Container::Inventory, std::move(PItem)).value_or(ERROR_SLOTID);
@@ -4950,7 +4950,7 @@ auto CLuaBaseEntity::addTempItem(uint16 itemID, const sol::object& arg1) -> bool
         {
             PItem->setQuantity(quantity);
 
-            auto transaction = ItemClaimTransaction::start(PChar);
+            auto transaction = ItemClaimTransaction::start(PChar, xi::items::ItemOrigin::Script);
             if (transaction)
             {
                 SlotID = transaction->give(xi::Container::TempItems, std::move(PItem)).value_or(ERROR_SLOTID);
@@ -5277,7 +5277,7 @@ auto CLuaBaseEntity::addLinkpearl(const std::string& lsname, bool equip) -> bool
     PItemLinkPearl->SetLSType(lstype);
     PItemLinkPearl->setQuantity(1);
 
-    auto transaction = ItemClaimTransaction::start(PChar);
+    auto transaction = ItemClaimTransaction::start(PChar, xi::items::ItemOrigin::Linkshell);
     if (!transaction)
     {
         return false;
@@ -5987,7 +5987,7 @@ void CLuaBaseEntity::retrieveItemFromSlip(uint16 slipId, uint16 itemId, uint16 e
 
     item->setQuantity(1);
 
-    auto transaction = ItemClaimTransaction::start(PChar);
+    auto transaction = ItemClaimTransaction::start(PChar, xi::items::ItemOrigin::Storage);
     if (!transaction || !transaction->give(xi::Container::Inventory, std::move(item)))
     {
         ShowErrorFmt("retrieveItemFromSlip: {} could not receive item {}, leaving it on the slip", PChar->getName(), itemId);

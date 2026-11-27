@@ -53,6 +53,7 @@ public:
     auto getAHCat() -> uint8;             // get the ah category
 
     auto getQuantity() -> uint32; // get the quantity of item
+    auto getSerial() -> uint64;
 
     auto getLocationID() -> uint8; // get the location id (container id)
     auto getSlotID() -> uint8;     // get the slot id

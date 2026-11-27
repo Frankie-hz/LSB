@@ -65,7 +65,7 @@ void GP_CLI_COMMAND_GROUP_COMLINK_MAKE::process(MapSession* PSession, CCharEntit
         PItemLinkPearl->setQuantity(1);
         std::memcpy(PItemLinkPearl->m_extra, PItemLinkshell->m_extra, 24);
         PItemLinkPearl->SetLSType(LSTYPE_LINKPEARL);
-        auto transaction = ItemClaimTransaction::start(PChar);
+        auto transaction = ItemClaimTransaction::start(PChar, xi::items::ItemOrigin::Linkshell);
         if (!transaction || !transaction->give(xi::Container::Inventory, std::move(PItem)) || !transaction->commit())
         {
             ShowErrorFmt("GP_CLI_COMMAND_GROUP_COMLINK_MAKE: {} did not receive the linkshell", PChar->getName());

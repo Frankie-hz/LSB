@@ -23,7 +23,9 @@ CREATE TABLE IF NOT EXISTS `audit_vendor` (
   `totalprice` int(10) unsigned NOT NULL DEFAULT '0',
   `applied_gil` int(11) NOT NULL DEFAULT '0',
   `date` int(10) unsigned NOT NULL DEFAULT '0',
+  `serial` bigint(20) unsigned NOT NULL DEFAULT '0',
   PRIMARY KEY (`id`),
+  KEY `serial` (`serial`),
   KEY `itemid` (`itemid`),
   KEY `charid` (`seller`),
   KEY `npcid` (`npcid`)

@@ -55,7 +55,7 @@ auto withinTradeRange(const CCharEntity* initiator, const CCharEntity* target) -
     return distance(initiator->loc.p, target->loc.p) <= TradeRange && initiator->m_moghouseID == target->m_moghouseID;
 }
 
-const auto auditTrade = [](CCharEntity* PChar, const CCharEntity* PTarget, const uint16 itemId, const uint32 quantity)
+const auto auditTrade = [](CCharEntity* PChar, const CCharEntity* PTarget, const uint16 itemId, const uint32 quantity, const uint64 serial)
 {
     // TODO: Don't pass around Scheduler& through PSession
     if (!settings::get<bool>("map.AUDIT_PLAYER_TRADES") || !PChar->PSession || !PChar->PSession->scheduler)
@@ -66,14 +66,15 @@ const auto auditTrade = [](CCharEntity* PChar, const CCharEntity* PTarget, const
     PChar->PSession->scheduler->postToWorkerThread(
         [itemId,
          quantity,
+         serial,
          sender        = PChar->id,
          sender_name   = PChar->getName(),
          receiver      = PTarget->id,
          receiver_name = PTarget->getName(),
          date          = earth_time::timestamp()]()
         {
-            constexpr auto query = db::Query("INSERT INTO audit_trade(itemid, quantity, sender, sender_name, receiver, receiver_name, date) VALUES (?, ?, ?, ?, ?, ?, ?)");
-            if (!db::preparedStmt(query, itemId, quantity, sender, sender_name, receiver, receiver_name, date))
+            constexpr auto query = db::Query("INSERT INTO audit_trade(itemid, quantity, sender, sender_name, receiver, receiver_name, date, serial) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+            if (!db::preparedStmt(query, itemId, quantity, sender, sender_name, receiver, receiver_name, date, serial))
             {
                 ShowErrorFmt("Failed to log trade transaction (item: {}, quantity: {}, sender: {}, receiver: {}, date: {})", itemId, quantity, sender, receiver, date);
             }
@@ -445,7 +446,10 @@ auto PlayerTradeTransaction::doCommit() -> bool
         return false;
     }
 
-    const auto deliverSide = [&](const Side& sender, CCharEntity* receiver) -> bool
+    // consumeSide wipes the slots, so what changed hands is saved as it is delivered and logged only once the trade is successful
+    std::vector<TradedItem> traded;
+
+    const auto deliverSide = [&](const Side& sender, CCharEntity* senderChar, CCharEntity* receiver) -> bool
     {
         for (const auto& slot : sender.slots)
         {
@@ -463,11 +467,26 @@ auto PlayerTradeTransaction::doCommit() -> bool
             }
 
             clone->setQuantity(slot.qty);
+            clone->setSerial(xi::items::movedSerial(receiver, *PStaged, slot.qty));
 
-            if (!this->give(receiver, xi::Container::Inventory, std::move(clone)))
+            const auto deliveredSlot = this->give(receiver, xi::Container::Inventory, std::move(clone));
+            if (!deliveredSlot)
             {
                 return false;
             }
+
+            const CItem* PDelivered = receiver->getStorage(xi::Container::Inventory)->GetItem(*deliveredSlot);
+            const auto   serial     = [PDelivered]() -> uint64
+            {
+                if (PDelivered == nullptr)
+                {
+                    return 0;
+                }
+
+                return PDelivered->serial();
+            }();
+
+            traded.push_back({ .sender = senderChar, .receiver = receiver, .itemId = PStaged->getID(), .qty = slot.qty, .serial = serial });
         }
 
         return true;
@@ -495,12 +514,9 @@ auto PlayerTradeTransaction::doCommit() -> bool
         return true;
     };
 
-    // consumeSide wipes the slots, so we need a way to save what changed hands now and log it only once the trade is successful
-    const auto traded = this->tradedItems(initiator, target);
-
     // is the trade successfully executed?
-    const auto exchanged = deliverSide(this->sides_[0], target) &&
-                           deliverSide(this->sides_[1], initiator) &&
+    const auto exchanged = deliverSide(this->sides_[0], initiator, target) &&
+                           deliverSide(this->sides_[1], target, initiator) &&
                            consumeSide(this->sides_[0]) &&
                            consumeSide(this->sides_[1]);
 
@@ -513,31 +529,15 @@ auto PlayerTradeTransaction::doCommit() -> bool
     // Log every item if it was successful AFTER the trade has been completed
     for (const auto& item : traded)
     {
-        auditTrade(item.sender, item.receiver, item.itemId, item.qty);
+        auditTrade(item.sender, item.receiver, item.itemId, item.qty, item.serial);
     }
 
     return true;
 }
 
-auto PlayerTradeTransaction::tradedItems(CCharEntity* initiator, CCharEntity* target) const -> std::vector<TradedItem>
+auto PlayerTradeTransaction::origin() const -> xi::items::ItemOrigin
 {
-    std::vector<TradedItem> traded;
-
-    const auto collect = [&](const Side& side, CCharEntity* sender, CCharEntity* receiver)
-    {
-        for (const auto& slot : side.slots)
-        {
-            if (const CItem* PStaged = slot.staged.resolve())
-            {
-                traded.push_back({ .sender = sender, .receiver = receiver, .itemId = PStaged->getID(), .qty = slot.qty });
-            }
-        }
-    };
-
-    collect(this->sides_[0], initiator, target);
-    collect(this->sides_[1], target, initiator);
-
-    return traded;
+    return xi::items::ItemOrigin::Trade;
 }
 
 void PlayerTradeTransaction::doRollback()

@@ -87,6 +87,8 @@ target_sources(xi_map_battle PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/item_access.h
     ${CMAKE_CURRENT_SOURCE_DIR}/item_id.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/item_id.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/item_serial.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/item_serial.h
     ${CMAKE_CURRENT_SOURCE_DIR}/craft_state.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/craft_state.h
     ${CMAKE_CURRENT_SOURCE_DIR}/transaction.cpp

@@ -1585,7 +1585,7 @@ void RodBreak(CCharEntity* PChar)
         charutils::UnequipItem(PChar, SLOT_RANGED);
         auto  location    = static_cast<xi::Container>(PRanged->getLocationID());
         uint8 rodSlot     = PRanged->getSlotID();
-        auto  transaction = ItemClaimTransaction::start(PChar);
+        auto  transaction = ItemClaimTransaction::start(PChar, xi::items::ItemOrigin::Fishing);
         if (!transaction ||
             !transaction->take(location, rodSlot, 1) ||
             !transaction->give(location, PRod->brokenRodId, 1) ||
@@ -1689,7 +1689,7 @@ auto CatchFish(CCharEntity* PChar, uint16 FishID, BigFish bigFish, uint16 length
 
         Fish->setQuantity(Count);
 
-        auto transaction = ItemClaimTransaction::start(PChar);
+        auto transaction = ItemClaimTransaction::start(PChar, xi::items::ItemOrigin::Fishing);
         if (!transaction || !transaction->give(xi::Container::Inventory, std::move(Fish)) || !transaction->commit())
         {
             ShowErrorFmt("fishingutils: {} did not receive the fish they caught", PChar->getName());
@@ -1754,7 +1754,7 @@ auto CatchItem(CCharEntity* PChar, uint16 ItemID, uint8 Count = 1) -> int32
             return 0;
         }
 
-        auto transaction = ItemClaimTransaction::start(PChar);
+        auto transaction = ItemClaimTransaction::start(PChar, xi::items::ItemOrigin::Fishing);
         if (!transaction || !transaction->give(xi::Container::Inventory, ItemID, Count) || !transaction->commit())
         {
             ShowErrorFmt("fishingutils: {} did not receive item {} they caught", PChar->getName(), ItemID);

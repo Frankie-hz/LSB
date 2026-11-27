@@ -18,7 +18,8 @@ INSERT INTO delivery_box (charid, charname, box, slot, itemid, itemsubid, quanti
 ## Mail an item to one character
 
 ```sql
-INSERT INTO delivery_box VALUES (charid, 'name here', 1, 0, itemid, 0, quantity, NULL, 0, 'The MHMU', 0, 0);
+INSERT INTO delivery_box (charid, charname, box, slot, itemid, itemsubid, quantity, extra, senderid, sender, received, sent)
+  VALUES (charid, 'name here', 1, 0, itemid, 0, quantity, NULL, 0, 'The MHMU', 0, 0);
 ```
 
 ## Find All Mobs Without Pets
@@ -107,4 +108,51 @@ WHERE ci.bazaar > 0;
 ```txt
 Testo    1    100        adventurer_coupon    Southern_San_dOria    1
 Testo    1    99999999   kraken_club          Southern_San_dOria    1
+```
+
+## Item serials
+
+Every item stack carries a `serial` that follows it through trades, the bazaar, the delivery box and the auction house. Moving part of a stack gives the moved part a new serial. The world server scans for serials held in more than one place at startup and every JST midnight, and writes each copy it finds to `item_serial_collisions`.
+
+Serials held in more than one place, newest first:
+
+```sql
+SELECT c.serial, c.place, c.charid, chars.charname, c.container, c.slot, c.itemid, c.quantity,
+       FROM_UNIXTIME(c.first_seen) AS first_seen, FROM_UNIXTIME(c.last_seen) AS last_seen
+  FROM item_serial_collisions c
+  LEFT JOIN chars ON chars.charid = c.charid
+ ORDER BY c.last_seen DESC, c.serial;
+```
+
+Where a serial is right now:
+
+```sql
+SET @serial := 123456;
+SELECT 'inventory' AS place, charid, location AS container, slot, itemId AS itemid, quantity FROM char_inventory WHERE serial = @serial
+UNION ALL
+SELECT 'delivery_box', charid, box, slot, itemid, quantity FROM delivery_box WHERE serial = @serial
+UNION ALL
+SELECT 'auction_house', seller, sale, id, itemid, stack FROM auction_house WHERE serial = @serial;
+```
+
+How it moved, from the audit tables (each needs its `AUDIT_PLAYER_*` setting on):
+
+```sql
+SET @serial := 123456;
+SELECT 'trade' AS audit, itemid, quantity, sender, receiver, FROM_UNIXTIME(date) AS date FROM audit_trade WHERE serial = @serial
+UNION ALL
+SELECT 'bazaar', itemid, quantity, seller, purchaser, FROM_UNIXTIME(date) FROM audit_bazaar WHERE serial = @serial
+UNION ALL
+SELECT 'dbox', itemid, quantity, sender, receiver, FROM_UNIXTIME(date) FROM audit_dbox WHERE serial = @serial
+UNION ALL
+SELECT CONCAT('vendor ', direction), itemid, quantity, seller, npcid, FROM_UNIXTIME(date) FROM audit_vendor WHERE serial = @serial
+ORDER BY date;
+```
+
+Where it came from, and the stack it was split from, when `AUDIT_ITEM_SERIALS` is on:
+
+```sql
+SET @serial := 123456;
+SELECT serial, parent, itemid, quantity, charid, zoneid, origin, FROM_UNIXTIME(date) AS date
+  FROM audit_item_mint WHERE serial = @serial OR serial = (SELECT parent FROM audit_item_mint WHERE serial = @serial);
 ```

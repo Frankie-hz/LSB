@@ -37,7 +37,7 @@
 namespace
 {
 
-const auto auditPurchase = [](Scheduler& scheduler, CCharEntity* PChar, uint32_t itemId, uint32_t quantity, uint32_t basePrice, int32_t appliedGil)
+const auto auditPurchase = [](Scheduler& scheduler, CCharEntity* PChar, uint32_t itemId, uint32_t quantity, uint32_t basePrice, int32_t appliedGil, uint64 serial)
 {
     if (settings::get<bool>("map.AUDIT_PLAYER_VENDOR"))
     {
@@ -56,6 +56,7 @@ const auto auditPurchase = [](Scheduler& scheduler, CCharEntity* PChar, uint32_t
         scheduler.postToWorkerThread(
             [itemId,
              quantity,
+             serial,
              buyer     = PChar->id,
              buyerName = PChar->getName(),
              basePrice,
@@ -66,8 +67,8 @@ const auto auditPurchase = [](Scheduler& scheduler, CCharEntity* PChar, uint32_t
             {
                 const auto totalPrice = quantity * basePrice;
 
-                if (!db::preparedStmt("INSERT INTO audit_vendor(itemid, quantity, seller, seller_name, direction, npcid, npc_name, zoneid, baseprice, totalprice, applied_gil, date) "
-                                      "VALUES (?, ?, ?, ?, 'buy', ?, ?, ?, ?, ?, ?, UNIX_TIMESTAMP())",
+                if (!db::preparedStmt("INSERT INTO audit_vendor(itemid, quantity, seller, seller_name, direction, npcid, npc_name, zoneid, baseprice, totalprice, applied_gil, date, serial) "
+                                      "VALUES (?, ?, ?, ?, 'buy', ?, ?, ?, ?, ?, ?, UNIX_TIMESTAMP(), ?)",
                                       itemId,
                                       quantity,
                                       buyer,
@@ -77,7 +78,8 @@ const auto auditPurchase = [](Scheduler& scheduler, CCharEntity* PChar, uint32_t
                                       zoneId,
                                       basePrice,
                                       totalPrice,
-                                      appliedGil))
+                                      appliedGil,
+                                      serial))
                 {
                     ShowErrorFmt("Failed to log vendor purchase (item: {}, quantity: {}, buyer: {}, totalprice: {})", itemId, quantity, buyer, totalPrice);
                 }
@@ -143,7 +145,7 @@ void GP_CLI_COMMAND_SHOP_BUY::process(MapSession* PSession, CCharEntity* PChar) 
     // Prevent purchasing larger stacks than the actual stack size in database.
     quantity = std::min(quantity, PItem->getStackSize());
 
-    auto transaction = ItemClaimTransaction::start(PChar);
+    auto transaction = ItemClaimTransaction::start(PChar, xi::items::ItemOrigin::Shop);
     if (!transaction)
     {
         return;
@@ -161,10 +163,27 @@ void GP_CLI_COMMAND_SHOP_BUY::process(MapSession* PSession, CCharEntity* PChar) 
 
     const uint32 gilBefore = PCharGil->getQuantity();
 
-    if (!transaction->pay(cost) || !transaction->give(xi::Container::Inventory, itemId, quantity) || !transaction->commit())
+    if (!transaction->pay(cost))
     {
         return;
     }
+
+    const auto boughtSlot = transaction->give(xi::Container::Inventory, itemId, quantity);
+    if (!boughtSlot || !transaction->commit())
+    {
+        return;
+    }
+
+    const auto serial = [&]() -> uint64
+    {
+        const CItem* PBought = PChar->getStorage(xi::Container::Inventory)->GetItem(*boughtSlot);
+        if (PBought == nullptr)
+        {
+            return 0;
+        }
+
+        return PBought->serial();
+    }();
 
     if (auto* PNpc = zoneutils::GetEntity(PChar->Container->getShopVendorId(), TYPE_NPC))
     {
@@ -173,7 +192,7 @@ void GP_CLI_COMMAND_SHOP_BUY::process(MapSession* PSession, CCharEntity* PChar) 
 
     // Audit the purchase if enabled
     const auto appliedGil = static_cast<int32>(PChar->getStorage(xi::Container::Inventory)->GetItem(0)->getQuantity()) - static_cast<int32>(gilBefore);
-    auditPurchase(*PSession->scheduler, PChar, itemId, quantity, price, appliedGil);
+    auditPurchase(*PSession->scheduler, PChar, itemId, quantity, price, appliedGil, serial);
 
     ShowInfo("User '%s' purchased %u of item of ID %u [from VENDOR] ", PChar->getName(), quantity, itemId);
     PChar->pushPacket<GP_SERV_COMMAND_SHOP_BUY>(this->ShopItemIndex, quantity);

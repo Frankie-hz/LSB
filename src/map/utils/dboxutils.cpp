@@ -65,7 +65,7 @@ void dboxutils::SendOldItems(CCharEntity* PChar, GP_CLI_COMMAND_PBX_BOXNO BoxNo)
 
     BoxNo = OpenBoxNo(PChar);
 
-    const auto rset = db::preparedStmt("SELECT itemid, itemsubid, slot, quantity, sent, extra, sender, charname FROM delivery_box WHERE charid = ? AND box = ? "
+    const auto rset = db::preparedStmt("SELECT itemid, itemsubid, slot, quantity, sent, extra, sender, charname, serial FROM delivery_box WHERE charid = ? AND box = ? "
                                        "AND slot < 8 ORDER BY slot",
                                        PChar->id,
                                        BoxNo);
@@ -83,6 +83,7 @@ void dboxutils::SendOldItems(CCharEntity* PChar, GP_CLI_COMMAND_PBX_BOXNO BoxNo)
                     PItem->setSubID(rset->get<uint16>("itemsubid"));
                     PItem->setSlotID(rset->get<uint8>("slot"));
                     PItem->setQuantity(rset->get<uint32>("quantity"));
+                    PItem->setSerial(rset->get<uint64>("serial"));
 
                     if (rset->get<uint8>("sent") == 1)
                     {
@@ -191,12 +192,13 @@ void dboxutils::AddItemsToBeSent(CCharEntity* PChar, GP_CLI_COMMAND_PBX_BOXNO Bo
             PUBoxItem->setSender(PChar->getName());
             PUBoxItem->setQuantity(ItemStacks);
             PUBoxItem->setSlotID(PItem->getSlotID());
+            PUBoxItem->setSerial(xi::items::movedSerial(PChar, *PItem, ItemStacks));
             std::memcpy(PUBoxItem->m_extra, PItem->m_extra, sizeof(PUBoxItem->m_extra));
 
             // NOTE: This will trigger SQL trigger: delivery_box_insert
             const auto rset = db::preparedStmt(
-                "INSERT INTO delivery_box(charid, charname, box, slot, itemid, itemsubid, quantity, extra, senderid, sender) "
-                "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO delivery_box(charid, charname, box, slot, itemid, itemsubid, quantity, extra, senderid, sender, serial) "
+                "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 PChar->id,
                 PChar->getName(),
                 2,
@@ -206,7 +208,8 @@ void dboxutils::AddItemsToBeSent(CCharEntity* PChar, GP_CLI_COMMAND_PBX_BOXNO Bo
                 ItemStacks,
                 PItem->m_extra,
                 recvCharid,
-                recvName);
+                recvName,
+                PUBoxItem->serial());
 
             if (!rset || !rset->rowsAffected())
             {
@@ -283,9 +286,9 @@ void dboxutils::SendConfirmation(CCharEntity* PChar, GP_CLI_COMMAND_PBX_BOXNO Bo
                 {
                     // NOTE: This will trigger SQL trigger: delivery_box_insert
                     const auto rset2 = db::preparedStmt(
-                        "INSERT INTO delivery_box(charid, charname, box, itemid, itemsubid, quantity, extra, senderid, sender) "
-                        "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                        charid, PItem->getReceiver(), 1, PItem->getID(), PItem->getSubID(), PItem->getQuantity(), PItem->m_extra, PChar->id, PChar->getName());
+                        "INSERT INTO delivery_box(charid, charname, box, itemid, itemsubid, quantity, extra, senderid, sender, serial) "
+                        "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        charid, PItem->getReceiver(), 1, PItem->getID(), PItem->getSubID(), PItem->getQuantity(), PItem->m_extra, PChar->id, PChar->getName(), PItem->serial());
 
                     if (rset2 && rset2->rowsAffected())
                     {
@@ -436,7 +439,7 @@ void dboxutils::SendNewItems(Scheduler& scheduler, CCharEntity* PChar, GP_CLI_CO
         const auto success = db::transaction([&]()
         {
 
-            const auto rset = db::preparedStmt("SELECT itemid, itemsubid, quantity, extra, sender, senderid FROM delivery_box WHERE charid = ? "
+            const auto rset = db::preparedStmt("SELECT itemid, itemsubid, quantity, extra, sender, senderid, serial FROM delivery_box WHERE charid = ? "
                                                "AND box = 1 AND slot >= 8 ORDER BY slot ASC LIMIT 1",
                                                PChar->id);
             FOR_DB_SINGLE_RESULT(rset)
@@ -445,6 +448,7 @@ void dboxutils::SendNewItems(Scheduler& scheduler, CCharEntity* PChar, GP_CLI_CO
                 {
                     PItem->setSubID(rset->get<uint16>("itemsubid"));
                     PItem->setQuantity(rset->get<uint32>("quantity"));
+                    PItem->setSerial(rset->get<uint64>("serial"));
                     db::extractFromBlob(rset, "extra", PItem->m_extra);
                     PItem->setSender(rset->get<std::string>("sender"));
 
@@ -462,14 +466,15 @@ void dboxutils::SendNewItems(Scheduler& scheduler, CCharEntity* PChar, GP_CLI_CO
                             scheduler.postToWorkerThread(
                                 [itemid        = PItem->getID(),
                                  quantity      = PItem->getQuantity(),
+                                 serial        = PItem->serial(),
                                  sender        = senderID,
                                  sender_name   = PItem->getSender(),
                                  receiver      = PChar->id,
                                  receiver_name = PChar->getName(),
                                  date          = earth_time::timestamp()]()
                                 {
-                                    constexpr auto query = db::Query("INSERT INTO audit_dbox(itemid, quantity, sender, sender_name, receiver, receiver_name, date) VALUES (?, ?, ?, ?, ?, ?, ?)");
-                                    if (!db::preparedStmt(query, itemid, quantity, sender, sender_name, receiver, receiver_name, date))
+                                    constexpr auto query = db::Query("INSERT INTO audit_dbox(itemid, quantity, sender, sender_name, receiver, receiver_name, date, serial) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+                                    if (!db::preparedStmt(query, itemid, quantity, sender, sender_name, receiver, receiver_name, date, serial))
                                     {
                                         ShowErrorFmt("Failed to log delivery box transaction (item: {}, quantity: {}, sender: {}, receiver: {}, date: {})", itemid, quantity, sender, receiver, date);
                                     }
@@ -634,9 +639,9 @@ void dboxutils::ReturnToSender(CCharEntity* PChar, GP_CLI_COMMAND_PBX_BOXNO BoxN
                 }
 
                 // NOTE: This will trigger SQL trigger: delivery_box_insert
-                const auto rset = db::preparedStmt("INSERT INTO delivery_box (charid, charname, box, itemid, itemsubid, quantity, extra, senderid, sender) "
-                                                                                   "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                                                                                   senderID, senderName, 1, PItem->getID(), PItem->getSubID(), PItem->getQuantity(), PItem->m_extra, PChar->id, PChar->getName());
+                const auto rset = db::preparedStmt("INSERT INTO delivery_box (charid, charname, box, itemid, itemsubid, quantity, extra, senderid, sender, serial) "
+                                                                                   "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                                                                                   senderID, senderName, 1, PItem->getID(), PItem->getSubID(), PItem->getQuantity(), PItem->m_extra, PChar->id, PChar->getName(), PItem->serial());
                 if (rset && rset->rowsAffected())
                 {
                     // Remove original delivery record
@@ -703,7 +708,7 @@ void dboxutils::TakeItemFromCell(CCharEntity* PChar, GP_CLI_COMMAND_PBX_BOXNO Bo
             return;
         }
 
-        auto transaction = ItemClaimTransaction::start(PChar);
+        auto transaction = ItemClaimTransaction::start(PChar, xi::items::ItemOrigin::DeliveryBox);
         if (!transaction)
         {
             return;

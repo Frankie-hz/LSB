@@ -950,6 +950,7 @@ struct ListingToExpire
     uint8       ahStack    = 0;
     uint32      sellerID   = 0;
     std::string sellerName = "?";
+    uint64      serial     = 0;
 };
 
 } // namespace
@@ -959,7 +960,7 @@ void CDataLoader::ExpireAHItems(uint16 expireAgeInDays) const
     ShowInfoFmt("Expiring auction house listings over {} days old", expireAgeInDays);
 
     const auto cutoff = earth_time::timestamp() - static_cast<uint32>(expireAgeInDays) * 86400u;
-    const auto rset0  = db::preparedStmt("SELECT T0.id,T0.itemid,T1.stacksize, T0.stack, T0.seller FROM auction_house T0 INNER JOIN item_basic T1 ON "
+    const auto rset0  = db::preparedStmt("SELECT T0.id,T0.itemid,T1.stacksize, T0.stack, T0.seller, T0.serial FROM auction_house T0 INNER JOIN item_basic T1 ON "
                                          "T0.itemid = T1.itemid WHERE T0.buyer_name IS NULL AND T0.date <= ?",
                                          cutoff);
 
@@ -982,9 +983,10 @@ void CDataLoader::ExpireAHItems(uint16 expireAgeInDays) const
             const uint8  itemStack = rset0->get<uint8>("stacksize");
             const uint8  ahStack   = rset0->get<uint8>("stack");
             const uint32 sellerID  = rset0->get<uint32>("seller");
+            const uint64 serial    = rset0->get<uint64>("serial");
             // NOTE: seller name left out for now, we'll populate this later
 
-            listingsToExpire.emplace_back(ListingToExpire{ saleID, itemID, itemStack, ahStack, sellerID, "?" });
+            listingsToExpire.emplace_back(ListingToExpire{ saleID, itemID, itemStack, ahStack, sellerID, "?", serial });
         }
 
         for (auto listing : listingsToExpire)
@@ -1006,12 +1008,23 @@ void CDataLoader::ExpireAHItems(uint16 expireAgeInDays) const
                         return;
                     }
 
-                    const auto rset3 = db::preparedStmt("INSERT INTO delivery_box (charid, charname, box, itemid, itemsubid, quantity, senderid, sender) VALUES "
-                                                        "(?, ?, 1, ?, 0, ?, 0, 'AH-Jeuno')",
+                    const auto quantity = [&]() -> uint32
+                    {
+                        if (listing.ahStack == 1)
+                        {
+                            return listing.itemStack;
+                        }
+
+                        return 1;
+                    }();
+
+                    const auto rset3 = db::preparedStmt("INSERT INTO delivery_box (charid, charname, box, itemid, itemsubid, quantity, senderid, sender, serial) VALUES "
+                                                        "(?, ?, 1, ?, 0, ?, 0, 'AH-Jeuno', ?)",
                                                         listing.sellerID,
                                                         listing.sellerName,
                                                         listing.itemID,
-                                                        listing.ahStack == 1 ? listing.itemStack : 1);
+                                                        quantity,
+                                                        listing.serial);
                     if (!rset3 || !rset3->rowsAffected())
                     {
                         throw std::runtime_error(fmt::format("AH: could not return expired listing {} to seller {}", listing.saleID, listing.sellerID));

@@ -152,6 +152,7 @@ void GP_CLI_COMMAND_BAZAAR_BUY::process(MapSession* PSession, CCharEntity* PChar
             // TODO: Don't pass around Scheduler& through PSession
             PSession->scheduler->postToWorkerThread(
                 [itemID        = PItem->getID(),
+                 serial        = PItem->serial(),
                  quantity      = this->BuyNum,
                  sellerID      = PTarget->id,
                  sellerName    = PTarget->getName(),
@@ -160,8 +161,8 @@ void GP_CLI_COMMAND_BAZAAR_BUY::process(MapSession* PSession, CCharEntity* PChar
                  price         = PriceWithTax,
                  date          = earth_time::timestamp()]
                 {
-                    constexpr auto query = db::Query("INSERT INTO audit_bazaar(itemid, quantity, seller, seller_name, purchaser, purchaser_name, price, date) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
-                    if (!db::preparedStmt(query, itemID, quantity, sellerID, sellerName, purchaserID, purchaserName, price, date))
+                    constexpr auto query = db::Query("INSERT INTO audit_bazaar(itemid, quantity, seller, seller_name, purchaser, purchaser_name, price, date, serial) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                    if (!db::preparedStmt(query, itemID, quantity, sellerID, sellerName, purchaserID, purchaserName, price, date, serial))
                     {
                         ShowErrorFmt("Failed to log bazaar purchase (ItemID: {}, Quantity: {}, Seller: {}, Purchaser: {}, Price: {})", itemID, quantity, sellerName, purchaserName, price);
                     }

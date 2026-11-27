@@ -123,6 +123,7 @@ auto BazaarPurchaseTransaction::doCommit() -> bool
 
     clone->setCharPrice(0);
     clone->setQuantity(this->quantity_);
+    clone->setSerial(xi::items::movedSerial(this->buyer_, *PListing, this->quantity_));
 
     // each step below records an undo, so a later failure unwinds the earlier ones
     const auto delivered = this->give(this->buyer_, xi::Container::Inventory, std::move(clone));
@@ -165,4 +166,9 @@ auto BazaarPurchaseTransaction::doCommit() -> bool
 void BazaarPurchaseTransaction::doRollback()
 {
     this->restoreDisplay();
+}
+
+auto BazaarPurchaseTransaction::origin() const -> xi::items::ItemOrigin
+{
+    return xi::items::ItemOrigin::Bazaar;
 }

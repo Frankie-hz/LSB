@@ -27,6 +27,7 @@
 
 #include "conquest_system.h"
 #include "daily_tally.h"
+#include "item_serial_scan.h"
 #include "world_engine.h"
 
 auto time_server(const WorldEngine* worldServer) -> Task<void>
@@ -69,6 +70,12 @@ auto time_server(const WorldEngine* worldServer) -> Task<void>
                 worldServer->conquestSystem_->updateHourlyConquest();
             }
             dailytally::UpdateDailyTallyPoints();
+
+            worldServer->scheduler_.postToWorkerThread(
+                []()
+                {
+                    itemserials::ScanForCollisions();
+                });
         }
         else
         {

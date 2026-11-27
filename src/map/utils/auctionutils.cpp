@@ -204,6 +204,7 @@ void auctionutils::ProofOfPurchase(CCharEntity* PChar, GP_AUC_PARAM_LOT param)
         const auto listedQuantity = static_cast<int32>(param.ItemStacks != 0 ? 1 : PItem->getStackSize());
         const auto listedItemId   = PItem->getID();
         const auto listedItemName = PItem->getName();
+        const auto listedSerial   = xi::items::movedSerial(PChar, *PItem, listedQuantity);
 
         if (!transaction->take(xi::Container::Inventory, param.ItemWorkIndex, listedQuantity))
         {
@@ -212,13 +213,14 @@ void auctionutils::ProofOfPurchase(CCharEntity* PChar, GP_AUC_PARAM_LOT param)
             return;
         }
 
-        if (!db::preparedStmt("INSERT INTO auction_house(itemid, stack, seller, seller_name, date, price) VALUES(?, ?, ?, ?, ?, ?)",
+        if (!db::preparedStmt("INSERT INTO auction_house(itemid, stack, seller, seller_name, date, price, serial) VALUES(?, ?, ?, ?, ?, ?, ?)",
                               listedItemId,
                               param.ItemStacks == 0,
                               PChar->id,
                               PChar->getName(),
                               earth_time::timestamp(),
-                              param.LimitPrice))
+                              param.LimitPrice,
+                              listedSerial))
         {
             ShowErrorFmt("AH: Cannot insert item {} to database, returning it", listedItemName);
             PChar->pushPacket<GP_SERV_COMMAND_AUC>(GP_CLI_COMMAND_AUC_COMMAND::LotIn, 197, 0, 0, 0, 0); // failed to place up
@@ -276,7 +278,7 @@ auto auctionutils::PurchasingItems(CCharEntity* PChar, GP_AUC_PARAM_BID param) -
                 return false;
             }
 
-            auto transaction = ItemClaimTransaction::start(PChar);
+            auto transaction = ItemClaimTransaction::start(PChar, xi::items::ItemOrigin::AuctionHouse);
             if (!transaction)
             {
                 return false;
@@ -290,24 +292,35 @@ auto auctionutils::PurchasingItems(CCharEntity* PChar, GP_AUC_PARAM_BID param) -
             const auto success = db::transaction(
                 [&]()
                 {
-                    const auto rset = db::preparedStmt("UPDATE auction_house SET buyer = ?, buyer_name = ?, sale = ?, sell_date = ? WHERE itemid = ? AND buyer_name IS NULL "
-                                                       "AND stack = ? AND price <= ? ORDER BY price ASC, id ASC LIMIT 1",
+                    // locked until the transaction ends, so the listing marked sold below is the one whose serial the buyer gets
+                    const auto listing = db::preparedStmt("SELECT id, serial FROM auction_house WHERE itemid = ? AND buyer_name IS NULL "
+                                                          "AND stack = ? AND price <= ? ORDER BY price ASC, id ASC LIMIT 1 FOR UPDATE",
+                                                          param.ItemNo,
+                                                          param.ItemStacks == 0,
+                                                          param.BidPrice);
+                    if (!listing)
+                    {
+                        throw std::runtime_error(fmt::format("AH: could not look up item {} for {} ({})", param.ItemNo, PChar->getName(), PChar->id));
+                    }
+
+                    if (!listing->next())
+                    {
+                        DebugAuctionsFmt("AH: no listing of item {} at or below {} gil for {}", param.ItemNo, param.BidPrice, PChar->getName());
+                        return;
+                    }
+
+                    const auto listingId = listing->get<uint32>("id");
+                    const auto serial    = listing->get<uint64>("serial");
+
+                    const auto rset = db::preparedStmt("UPDATE auction_house SET buyer = ?, buyer_name = ?, sale = ?, sell_date = ? WHERE id = ? AND buyer_name IS NULL LIMIT 1",
                                                        PChar->id,
                                                        PChar->getName(),
                                                        param.BidPrice,
                                                        earth_time::timestamp(),
-                                                       param.ItemNo,
-                                                       param.ItemStacks == 0,
-                                                       param.BidPrice);
-                    if (!rset)
+                                                       listingId);
+                    if (!rset || !rset->rowsAffected())
                     {
                         throw std::runtime_error(fmt::format("AH: could not mark item {} sold to {} ({})", param.ItemNo, PChar->getName(), PChar->id));
-                    }
-
-                    if (!rset->rowsAffected())
-                    {
-                        DebugAuctionsFmt("AH: no listing of item {} at or below {} gil for {}", param.ItemNo, param.BidPrice, PChar->getName());
-                        return;
                     }
 
                     listingFound = true;
@@ -317,7 +330,16 @@ auto auctionutils::PurchasingItems(CCharEntity* PChar, GP_AUC_PARAM_BID param) -
                         throw std::runtime_error(fmt::format("AH: {} ({}) bought item {} for {} gil but cannot pay for it", PChar->getName(), PChar->id, param.ItemNo, param.BidPrice));
                     }
 
-                    if (!transaction->give(xi::Container::Inventory, param.ItemNo, boughtQuantity))
+                    auto PBought = xi::items::spawn(param.ItemNo);
+                    if (!PBought)
+                    {
+                        throw std::runtime_error(fmt::format("AH: {} ({}) bought unknown item id {}", PChar->getName(), PChar->id, param.ItemNo));
+                    }
+
+                    PBought->setQuantity(boughtQuantity);
+                    PBought->setSerial(serial);
+
+                    if (!transaction->give(xi::Container::Inventory, std::move(PBought)))
                     {
                         throw std::runtime_error(fmt::format("AH: {} ({}) bought item {} x{} but it could not be added to their inventory", PChar->getName(), PChar->id, param.ItemNo, boughtQuantity));
                     }
@@ -365,7 +387,7 @@ void auctionutils::CancelSale(CCharEntity* PChar, int8_t AucWorkIndex)
             return;
         }
 
-        auto transaction = ItemClaimTransaction::start(PChar);
+        auto transaction = ItemClaimTransaction::start(PChar, xi::items::ItemOrigin::AuctionHouse);
         if (!transaction)
         {
             return;
@@ -376,32 +398,53 @@ void auctionutils::CancelSale(CCharEntity* PChar, int8_t AucWorkIndex)
         const auto success = db::transaction(
             [&]()
             {
-                const auto rset = db::preparedStmt("DELETE FROM auction_house WHERE seller = ? AND itemid = ? AND stack = ? AND price = ? AND sale = 0 LIMIT 1",
-                                                   PChar->id,
-                                                   canceledItem.itemid,
-                                                   canceledItem.stack,
-                                                   canceledItem.price);
-                if (!rset)
+                const auto listing = db::preparedStmt("SELECT id, serial FROM auction_house WHERE seller = ? AND itemid = ? AND stack = ? AND price = ? AND sale = 0 LIMIT 1 FOR UPDATE",
+                                                      PChar->id,
+                                                      canceledItem.itemid,
+                                                      canceledItem.stack,
+                                                      canceledItem.price);
+                if (!listing)
                 {
-                    throw std::runtime_error(fmt::format("AH: could not remove listing of item {} for {} ({})", canceledItem.itemid, PChar->getName(), PChar->id));
+                    throw std::runtime_error(fmt::format("AH: could not look up listing of item {} for {} ({})", canceledItem.itemid, PChar->getName(), PChar->id));
                 }
 
-                if (!rset->rowsAffected())
+                if (!listing->next())
                 {
                     DebugAuctionsFmt("AH: no open listing of item {} at {} gil to cancel for {}", canceledItem.itemid, canceledItem.price, PChar->getName());
                     return;
                 }
 
+                const auto listingId = listing->get<uint32>("id");
+                const auto serial    = listing->get<uint64>("serial");
+
+                const auto rset = db::preparedStmt("DELETE FROM auction_house WHERE id = ? AND sale = 0 LIMIT 1", listingId);
+                if (!rset || !rset->rowsAffected())
+                {
+                    throw std::runtime_error(fmt::format("AH: could not remove listing of item {} for {} ({})", canceledItem.itemid, PChar->getName(), PChar->id));
+                }
+
                 listingFound = true;
 
-                const CItem* PDelItem = xi::items::lookup(canceledItem.itemid);
-                if (!PDelItem)
+                auto PReturned = xi::items::spawn(canceledItem.itemid);
+                if (!PReturned)
                 {
                     throw std::runtime_error(fmt::format("AH: {} ({}) cancelled a listing of unknown item id {}", PChar->getName(), PChar->id, canceledItem.itemid));
                 }
 
-                const auto returnedQuantity = canceledItem.stack != 0 ? PDelItem->getStackSize() : 1;
-                if (!transaction->give(xi::Container::Inventory, canceledItem.itemid, returnedQuantity, Silence::Yes))
+                const auto returnedQuantity = [&]() -> uint32
+                {
+                    if (canceledItem.stack != 0)
+                    {
+                        return PReturned->getStackSize();
+                    }
+
+                    return 1;
+                }();
+
+                PReturned->setQuantity(returnedQuantity);
+                PReturned->setSerial(serial);
+
+                if (!transaction->give(xi::Container::Inventory, std::move(PReturned), Silence::Yes))
                 {
                     throw std::runtime_error(fmt::format("AH: {} ({}) cancelled item {} x{} but it could not be returned to their inventory", PChar->getName(), PChar->id, canceledItem.itemid, returnedQuantity));
                 }

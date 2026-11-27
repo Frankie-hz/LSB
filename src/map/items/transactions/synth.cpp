@@ -257,6 +257,11 @@ auto SynthTransaction::reversible() const -> bool
     return false;
 }
 
+auto SynthTransaction::origin() const -> xi::items::ItemOrigin
+{
+    return xi::items::ItemOrigin::Synthesis;
+}
+
 void SynthTransaction::doRollback()
 {
     this->pendingResult_.reset();

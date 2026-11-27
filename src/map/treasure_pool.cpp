@@ -505,7 +505,7 @@ void CTreasurePool::checkTreasureItem(timer::time_point tick, uint8 SlotID)
             if (highestInfo.member->getStorage(xi::Container::Inventory)->GetFreeSlotsCount() != 0)
             {
                 // add item as they have room!
-                auto transaction = ItemClaimTransaction::start(highestInfo.member);
+                auto transaction = ItemClaimTransaction::start(highestInfo.member, xi::items::ItemOrigin::Loot);
                 if (transaction && transaction->give(xi::Container::Inventory, m_PoolItems[SlotID].ID, 1, Silence::Yes) && transaction->commit())
                 {
                     treasureWon(highestInfo.member, SlotID);
@@ -547,7 +547,7 @@ void CTreasurePool::checkTreasureItem(timer::time_point tick, uint8 SlotID)
                 // select random member from this pool to give item to
                 CCharEntity* PChar = candidates.at(xirand::GetRandomNumber(candidates.size()));
 
-                auto transaction = ItemClaimTransaction::start(PChar);
+                auto transaction = ItemClaimTransaction::start(PChar, xi::items::ItemOrigin::Loot);
                 if (transaction && transaction->give(xi::Container::Inventory, m_PoolItems[SlotID].ID, 1, Silence::Yes) && transaction->commit())
                 {
                     treasureWon(PChar, SlotID);

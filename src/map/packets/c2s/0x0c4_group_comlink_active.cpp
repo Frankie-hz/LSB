@@ -55,6 +55,8 @@ const auto createLinkshell = [](CCharEntity* PChar, CItemLinkshell* PItemLinkshe
 
     if (linkshellId != 0)
     {
+        const auto serial = PItemLinkshell->serial();
+
         PChar->getStorage(static_cast<xi::Container>(data.Category))->RemoveItem(data.ItemIndex);
         PItemLinkshell = nullptr;
 
@@ -66,6 +68,7 @@ const auto createLinkshell = [](CCharEntity* PChar, CItemLinkshell* PItemLinkshe
 
         PItemLinkshell = static_cast<CItemLinkshell*>(PItem.get());
         PItemLinkshell->setQuantity(1);
+        PItemLinkshell->setSerial(serial);
         PChar->getStorage(static_cast<xi::Container>(data.Category))->InsertItem(std::move(PItem), data.ItemIndex);
         PItemLinkshell->SetLSID(linkshellId);
         PItemLinkshell->SetLSType(LSTYPE_LINKSHELL);

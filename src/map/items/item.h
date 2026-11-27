@@ -88,6 +88,11 @@ public:
 
     // process-unique, never reused. Distinguishes this stack from an identical one
     auto uid() const -> uint64;
+
+    // Persisted identity carried by copies, zero until the stack is first stored
+    auto serial() const -> uint64;
+    void setSerial(uint64 serial);
+
     auto isStorageSlip() const -> bool;
 
     void setID(uint16);
@@ -150,6 +155,7 @@ protected:
 private:
     uint16       m_id;
     uint64       m_uid;
+    uint64       serial_{};
     uint16       m_subid;
     uint16       m_type;
     uint8        m_subtype;

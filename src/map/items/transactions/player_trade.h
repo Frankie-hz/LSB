@@ -64,6 +64,8 @@ public:
     void abort(CCharEntity* leaving);
     void commitAndClose();
 
+    auto origin() const -> xi::items::ItemOrigin override;
+
 protected:
     auto doCommit() -> bool override;
     void doRollback() override;
@@ -88,10 +90,8 @@ private:
         CCharEntity* receiver{};
         uint16       itemId{};
         uint32       qty{};
+        uint64       serial{};
     };
-
-    // everything saved on both sides, for auditing once the trade is successful
-    auto tradedItems(CCharEntity* initiator, CCharEntity* target) const -> std::vector<TradedItem>;
 
     auto sideOf(const CCharEntity* who) -> Side*;
     auto partnerOf(const CCharEntity* who) const -> CCharEntity*;

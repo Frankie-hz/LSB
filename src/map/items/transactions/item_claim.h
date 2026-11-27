@@ -38,9 +38,10 @@ class CItem;
 class ItemClaimTransaction final : public Transaction
 {
 public:
-    static auto start(CCharEntity* player) -> std::unique_ptr<ItemClaimTransaction>;
+    // origin is only read when the transaction stores a new item
+    static auto start(CCharEntity* player, xi::items::ItemOrigin origin = xi::items::ItemOrigin::Unknown) -> std::unique_ptr<ItemClaimTransaction>;
 
-    ItemClaimTransaction(xi::Badge<ItemClaimTransaction>, CCharEntity* player);
+    ItemClaimTransaction(xi::Badge<ItemClaimTransaction>, CCharEntity* player, xi::items::ItemOrigin origin);
     ~ItemClaimTransaction() override;
 
     DISALLOW_COPY_AND_MOVE(ItemClaimTransaction);
@@ -64,10 +65,13 @@ public:
     // undo for work outside the item tables, run in reverse order on rollback
     using Transaction::undoWith;
 
+    auto origin() const -> xi::items::ItemOrigin override;
+
 protected:
     auto doCommit() -> bool override;
     void doRollback() override;
 
 private:
-    CCharEntity* player_{};
+    CCharEntity*          player_{};
+    xi::items::ItemOrigin origin_{ xi::items::ItemOrigin::Unknown };
 };

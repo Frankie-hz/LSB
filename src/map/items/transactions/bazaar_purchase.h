@@ -51,6 +51,8 @@ public:
     // slot the buyer received the goods in, set once the sale has gone through
     auto deliveredSlot() const -> std::optional<uint8>;
 
+    auto origin() const -> xi::items::ItemOrigin override;
+
 protected:
     auto doCommit() -> bool override;
     void doRollback() override;

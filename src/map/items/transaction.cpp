@@ -31,6 +31,7 @@
 #include "enums/msg_std.h"
 #include "item_container.h"
 #include "items/item.h"
+#include "items/item_serial.h"
 #include "lua/luautils.h"
 #include "packets/s2c/0x009_message.h"
 #include "packets/s2c/0x01d_item_same.h"
@@ -196,6 +197,21 @@ auto applyAddItem(CCharEntity* PChar, xi::Container LocationID, std::unique_ptr<
 
     auto* PInserted = PStorage->GetItem(SlotID);
 
+    if (PInserted->serial() == 0)
+    {
+        const auto origin = [owner]() -> xi::items::ItemOrigin
+        {
+            if (owner == nullptr)
+            {
+                return xi::items::ItemOrigin::Unknown;
+            }
+
+            return owner->origin();
+        }();
+
+        PInserted->setSerial(xi::items::mintSerial(PChar, PInserted->getID(), PInserted->getQuantity(), origin));
+    }
+
     constexpr auto query = db::Query(
         "INSERT INTO char_inventory("
         "charid, "
@@ -204,11 +220,12 @@ auto applyAddItem(CCharEntity* PChar, xi::Container LocationID, std::unique_ptr<
         "itemId, "
         "quantity, "
         "signature, "
-        "extra) "
-        "VALUES(?, ?, ?, ?, ?, ?, ?) "
+        "extra, "
+        "serial) "
+        "VALUES(?, ?, ?, ?, ?, ?, ?, ?) "
         "LIMIT 1");
 
-    if (!db::preparedStmt(query, PChar->id, LocationID, SlotID, PInserted->getID(), PInserted->getQuantity(), PInserted->getSignature(), PInserted->m_extra))
+    if (!db::preparedStmt(query, PChar->id, LocationID, SlotID, PInserted->getID(), PInserted->getQuantity(), PInserted->getSignature(), PInserted->m_extra, PInserted->serial()))
     {
         ShowError("AddItem: Cannot insert item to database");
         PStorage->RemoveItem(SlotID);
@@ -246,9 +263,9 @@ auto restoreItem(CCharEntity* PChar, xi::Container LocationID, uint8 SlotID, std
 
     auto* PRestored = PStorage->GetItem(SlotID);
 
-    constexpr auto query = db::Query("INSERT INTO char_inventory(charid, location, slot, itemId, quantity, signature, extra) VALUES(?, ?, ?, ?, ?, ?, ?) LIMIT 1");
+    constexpr auto query = db::Query("INSERT INTO char_inventory(charid, location, slot, itemId, quantity, signature, extra, serial) VALUES(?, ?, ?, ?, ?, ?, ?, ?) LIMIT 1");
 
-    if (!db::preparedStmt(query, PChar->id, LocationID, SlotID, PRestored->getID(), quantity, PRestored->getSignature(), PRestored->m_extra))
+    if (!db::preparedStmt(query, PChar->id, LocationID, SlotID, PRestored->getID(), quantity, PRestored->getSignature(), PRestored->m_extra, PRestored->serial()))
     {
         ShowError("RestoreItem: Cannot insert item to database");
         PStorage->RemoveItem(SlotID);
@@ -453,6 +470,11 @@ void Transaction::undoWith(std::function<void()> undo)
 auto Transaction::reversible() const -> bool
 {
     return true;
+}
+
+auto Transaction::origin() const -> xi::items::ItemOrigin
+{
+    return xi::items::ItemOrigin::Unknown;
 }
 
 auto Transaction::heldSlots(xi::Container /* location */) const -> uint8

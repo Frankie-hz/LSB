@@ -25,11 +25,13 @@
 #include "item_container.h"
 #include "items/item.h"
 #include "utils/charutils.h"
+#include "utils/itemutils.h"
 
 #include <algorithm>
 
-ItemClaimTransaction::ItemClaimTransaction(xi::Badge<ItemClaimTransaction>, CCharEntity* player)
+ItemClaimTransaction::ItemClaimTransaction(xi::Badge<ItemClaimTransaction>, CCharEntity* player, const xi::items::ItemOrigin origin)
 : player_(player)
+, origin_(origin)
 {
 }
 
@@ -38,14 +40,19 @@ ItemClaimTransaction::~ItemClaimTransaction()
     this->rollbackIfOpen();
 }
 
-auto ItemClaimTransaction::start(CCharEntity* player) -> std::unique_ptr<ItemClaimTransaction>
+auto ItemClaimTransaction::start(CCharEntity* player, const xi::items::ItemOrigin origin) -> std::unique_ptr<ItemClaimTransaction>
 {
     if (!player)
     {
         return nullptr;
     }
 
-    return std::unique_ptr<ItemClaimTransaction>(new ItemClaimTransaction(xi::Badge<ItemClaimTransaction>{}, player));
+    return std::unique_ptr<ItemClaimTransaction>(new ItemClaimTransaction(xi::Badge<ItemClaimTransaction>{}, player, origin));
+}
+
+auto ItemClaimTransaction::origin() const -> xi::items::ItemOrigin
+{
+    return this->origin_;
 }
 
 auto ItemClaimTransaction::claimSlot(const xi::Container location, const uint8 slot) -> CItem*
@@ -88,10 +95,17 @@ auto ItemClaimTransaction::split(const xi::Container fromLocation, const uint8 f
         return false;
     }
 
-    const uint16 itemId = PItem->getID();
+    auto PSplit = xi::items::spawn(PItem->getID());
+    if (!PSplit)
+    {
+        return false;
+    }
+
+    PSplit->setQuantity(quantity);
+    PSplit->setSerial(xi::items::movedSerial(this->player_, *PItem, quantity));
 
     // take first: giving first would leave both halves in the inventory if the take then failed
-    return this->take(fromLocation, fromSlot, quantity) && this->give(toLocation, itemId, quantity).has_value();
+    return this->take(fromLocation, fromSlot, quantity) && this->give(toLocation, std::move(PSplit)).has_value();
 }
 
 auto ItemClaimTransaction::moveBetween(const xi::Container fromLocation, const uint8 fromSlot, const xi::Container toLocation, const uint8 toSlot, const uint32 quantity) -> bool

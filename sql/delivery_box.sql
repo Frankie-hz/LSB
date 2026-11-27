@@ -24,5 +24,7 @@ CREATE TABLE IF NOT EXISTS `delivery_box` (
   `sender` varchar(15) DEFAULT NULL,
   `received` tinyint(1) NOT NULL DEFAULT 0,
   `sent` tinyint(1) NOT NULL DEFAULT 0,
-  PRIMARY KEY (`charid`,`box`,`slot`)
+  `serial` bigint(20) unsigned NOT NULL DEFAULT '0',
+  PRIMARY KEY (`charid`,`box`,`slot`),
+  KEY `serial` (`serial`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;

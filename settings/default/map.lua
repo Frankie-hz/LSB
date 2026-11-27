@@ -285,6 +285,9 @@ xi.settings.map =
     AUDIT_PLAYER_VENDOR = false,
     AUDIT_PLAYER_CRAFT  = false,
 
+    -- Records every item serial handed out, with where the item came from, in audit_item_mint.
+    AUDIT_ITEM_SERIALS = false,
+
     -- Maximum number of in-flight items (slots) allowed in a player's delivery box for PC-to-PC transfers.
     DELIVERY_BOX_MAX_INFLIGHT = 128,
 

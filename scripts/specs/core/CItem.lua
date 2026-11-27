@@ -31,6 +31,11 @@ end
 
 ---@nodiscard
 ---@return integer
+function CItem:getSerial()
+end
+
+---@nodiscard
+---@return integer
 function CItem:getLocationID()
 end
 

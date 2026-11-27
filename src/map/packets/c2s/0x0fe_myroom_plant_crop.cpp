@@ -115,7 +115,7 @@ void GP_CLI_COMMAND_MYROOM_PLANT_CROP::process(MapSession* PSession, CCharEntity
             {
                 uint8 quantity = std::min(remainingQuantity, stackSize);
 
-                auto transaction = ItemClaimTransaction::start(PChar);
+                auto transaction = ItemClaimTransaction::start(PChar, xi::items::ItemOrigin::Gardening);
                 if (!transaction)
                 {
                     break;

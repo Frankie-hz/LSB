@@ -62,6 +62,7 @@
 #include "entities/mob_entity.h"
 
 #include "items/item_puppet.h"
+#include "items/item_serial.h"
 
 #include "packets/s2c/0x017_chat_std.h"
 #include "packets/s2c/0x05a_motionmes.h"
@@ -6307,17 +6308,35 @@ auto SendItemToDeliveryBox(const std::string& playerName, uint16 itemId, uint32 
     // limit the quantity to the stack size of the item
     quantity = std::clamp<uint32>(quantity, 1, stackSize);
 
+    const auto serial = [&]() -> uint64
+    {
+        if (isGil)
+        {
+            return 0;
+        }
+
+        const auto record = xi::items::MintRecord{
+            .charId   = playerID,
+            .itemId   = itemId,
+            .quantity = quantity,
+            .origin   = xi::items::ItemOrigin::Script,
+        };
+
+        return xi::items::mintSerial(record, nullptr);
+    }();
+
     const bool success = db::transaction(
         [&]()
         {
             const auto rset = db::preparedStmt(
-                "INSERT INTO delivery_box (charid, box, itemid, quantity, senderid, sender) VALUES (?, ?, ?, ?, ?, ?)",
+                "INSERT INTO delivery_box (charid, box, itemid, quantity, senderid, sender, serial) VALUES (?, ?, ?, ?, ?, ?, ?)",
                 playerID,
                 1,
                 itemId,
                 quantity,
                 playerID,
-                senderText.substr(0, 15));
+                senderText.substr(0, 15),
+                serial);
 
             if (!rset)
             {
